@@ -1,0 +1,449 @@
+@import 'tailwindcss';
+
+/*
+ * Modern flat dashboard on the "cffy" teal palette. Surfaces + accent come straight from the
+ * provided tokens; status hues drive soft pill badges (darkened on light for AA contrast).
+ * All themed via CSS variables.
+ */
+:root {
+	color-scheme: light;
+	--bg: #ffffff;
+	--surface: #ffffff;
+	--bg2: #e9eef0; /* tonal-a0 */
+	--bg3: #dee2e4; /* tonal-a10 */
+	--border: #e4e4e4; /* surface-a20 */
+	--border-strong: #d3d7d9; /* tonal-a20 */
+	--text: #102c35; /* primary-a40 */
+	--muted: #46575d;
+	--faint: #6b7c81;
+	--accent: #2b5f70; /* primary-a0 */
+	--accent-weak: #d9e8ec;
+	--hover: #f2f4f5;
+	/* status — darkened for contrast on light surfaces */
+	--ok: #1f8a4c;
+	--ok-bg: #e3f7e8;
+	--warn: #97650f;
+	--warn-bg: #fbeed5;
+	--bad: #c43d3d;
+	--bad-bg: #fce8e8;
+	--info: #1c6b97;
+	--info-bg: #e2f1fb;
+	--merged: #2b5f70;
+	--merged-bg: #e0eaed;
+}
+
+[data-theme='dark'] {
+	color-scheme: dark;
+	--bg: #121212; /* surface-a0 */
+	--surface: #15191a; /* tonal-a0 */
+	--bg2: #282c2d; /* tonal-a10 */
+	--bg3: #3c4041; /* tonal-a20 */
+	--border: #262b2c;
+	--border-strong: #3c4041;
+	--text: #e9eef0;
+	--muted: #8b9499;
+	--faint: #788285;
+	--accent: #7e9ca7; /* primary-a40 */
+	--accent-weak: #1d343c;
+	--hover: #1b1f20;
+	/* status — bright tokens on dark tints */
+	--ok: #7dff95;
+	--ok-bg: rgba(125, 255, 149, 0.13);
+	--warn: #ffbc5e;
+	--warn-bg: rgba(255, 188, 94, 0.15);
+	--bad: #ff8080;
+	--bad-bg: rgba(255, 128, 128, 0.15);
+	--info: #87d1ff;
+	--info-bg: rgba(135, 209, 255, 0.15);
+	--merged: #93acb5;
+	--merged-bg: rgba(43, 95, 112, 0.3);
+}
+
+html,
+body {
+	background-color: var(--bg);
+	color: var(--text);
+}
+body {
+	font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+	font-size: 1rem;
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+}
+
+:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+	border-radius: 4px;
+}
+
+/* ── Layout ──────────────────────────────────────────────────────────── */
+.wrap {
+	padding: 36px 40px 60px;
+}
+.head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 16px;
+}
+.head h1 {
+	/* Match the splash lettering — "El Tablero de Trabajo" in Rye, chili-red, like the
+	 * splash ink (--ink) and the lucha mask. Fixed across themes so the wordmark + mask stay
+	 * a matched set. */
+	font-family: 'Rye', Georgia, 'Times New Roman', serif;
+	font-size: 1.9rem;
+	font-weight: 400;
+	letter-spacing: 0;
+	color: #c0392b;
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+.title-mask {
+	/* Lucha mask logo, sized to the title cap height */
+	height: 1.35em;
+	width: auto;
+	flex: none;
+}
+.meta {
+	color: var(--faint);
+	font-size: 0.85rem;
+	margin-top: 4px;
+}
+kbd {
+	font: 500 0.78rem 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+	background: var(--bg3);
+	border-radius: 5px;
+	padding: 2px 6px;
+	color: var(--muted);
+}
+.btn {
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: 9px;
+	padding: 8px 14px;
+	color: var(--text);
+	font-size: 0.875rem;
+	font-weight: 500;
+	cursor: pointer;
+	white-space: nowrap;
+	transition:
+		background 0.12s,
+		border-color 0.12s;
+}
+.btn:hover {
+	background: var(--bg3);
+	border-color: var(--border-strong);
+}
+.btn:disabled {
+	opacity: 0.55;
+	cursor: default;
+}
+
+/* ── Tabs ────────────────────────────────────────────────────────────── */
+.tabbar {
+	display: flex;
+	border-bottom: 1px solid var(--border);
+	margin: 28px 0 24px;
+}
+.tabs {
+	display: flex;
+	gap: 2px;
+}
+.tab {
+	background: none;
+	border: none;
+	border-bottom: 1.5px solid transparent;
+	margin-bottom: -1px;
+	padding: 11px 14px;
+	font-size: 0.95rem;
+	font-weight: 500;
+	color: var(--muted);
+	cursor: pointer;
+	transition: color 0.12s;
+}
+.tab:hover {
+	color: var(--text);
+}
+.tab.active {
+	color: var(--text);
+	border-bottom-color: var(--accent);
+}
+.tab .count {
+	margin-left: 6px;
+	font-size: 0.8rem;
+	font-weight: 500;
+	color: var(--faint);
+}
+.tab.active .count {
+	color: var(--accent);
+}
+
+/* ── Toolbar ─────────────────────────────────────────────────────────── */
+.toolbar {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-bottom: 20px;
+}
+.search {
+	flex: 1;
+	min-width: 220px;
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: 9px;
+	padding: 9px 13px;
+	font-size: 0.9rem;
+	color: var(--text);
+	transition: border-color 0.12s;
+}
+.search::placeholder {
+	color: var(--faint);
+}
+.search:focus,
+.select:focus {
+	outline: none;
+	border-color: var(--accent);
+}
+.select {
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: 9px;
+	padding: 9px 12px;
+	font-size: 0.9rem;
+	font-weight: 500;
+	color: var(--text);
+	cursor: pointer;
+}
+.shown {
+	font-size: 0.82rem;
+	color: var(--faint);
+	white-space: nowrap;
+	padding-left: 4px;
+}
+
+/* ── Sections ────────────────────────────────────────────────────────── */
+.sec {
+	margin-bottom: 36px;
+}
+.subhead {
+	font-size: 0.8rem;
+	font-weight: 600;
+	color: var(--muted);
+	margin: 24px 0 10px;
+}
+
+/* ── Stat tiles ──────────────────────────────────────────────────────── */
+.stats {
+	display: flex;
+	gap: 10px;
+	flex-wrap: wrap;
+	margin-bottom: 22px;
+}
+.stat {
+	min-width: 112px;
+	background: var(--bg2);
+	border: 1px solid transparent;
+	border-radius: 12px;
+	padding: 15px 20px;
+	text-align: left;
+	font-family: inherit;
+	color: inherit;
+	transition:
+		background 0.12s,
+		border-color 0.12s;
+}
+button.stat {
+	cursor: pointer;
+}
+button.stat:hover {
+	background: var(--bg3);
+}
+.stat .n {
+	font-size: 1.9rem;
+	font-weight: 600;
+	line-height: 1.1;
+	letter-spacing: -0.02em;
+}
+.stat .l {
+	font-size: 0.8rem;
+	color: var(--muted);
+	margin-top: 3px;
+	font-weight: 500;
+}
+.stat.green .n {
+	color: var(--ok);
+}
+.stat.blue .n {
+	color: var(--info);
+}
+.stat.red .n {
+	color: var(--bad);
+}
+.stat.purple .n {
+	color: var(--merged);
+}
+.stat.gray .n {
+	color: var(--muted);
+}
+.stat.default .n {
+	color: var(--text);
+}
+.stat.active {
+	background: var(--accent-weak);
+	border-color: var(--accent);
+}
+
+/* ── Tables ──────────────────────────────────────────────────────────── */
+.tbl {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 0.9rem;
+}
+.tbl thead th {
+	padding: 9px 14px;
+	text-align: left;
+	font-size: 0.72rem;
+	font-weight: 500;
+	color: var(--faint);
+	letter-spacing: 0.02em;
+	white-space: nowrap;
+	border-bottom: 1px solid var(--border);
+}
+.tbl td {
+	padding: 14px 14px;
+	border-bottom: 1px solid var(--border);
+	vertical-align: middle;
+}
+.tbl tbody tr:last-child td {
+	border-bottom: none;
+}
+.tbl tbody tr {
+	transition: background 0.1s;
+}
+.tbl tbody tr:hover td {
+	background: var(--hover);
+}
+.tbl a {
+	color: var(--text);
+	text-decoration: none;
+	font-weight: 500;
+}
+.tbl a:hover {
+	color: var(--accent);
+}
+.cell-title {
+	font-weight: 500;
+	color: var(--text);
+}
+.cell-muted {
+	color: var(--muted);
+	font-size: 0.85rem;
+	white-space: nowrap;
+}
+.repo {
+	color: var(--muted);
+	font-size: 0.85rem;
+	white-space: nowrap;
+}
+.clear {
+	color: var(--muted);
+	padding: 28px 14px !important;
+}
+.err-cell {
+	color: var(--bad);
+	font-weight: 500;
+}
+
+/* ── Chips, badges ───────────────────────────────────────────────────── */
+.tkt {
+	display: inline-block;
+	background: var(--bg3);
+	border-radius: 6px;
+	padding: 2px 7px;
+	font: 500 0.78rem 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+	color: var(--muted);
+}
+a.tkt:hover {
+	color: var(--accent);
+	text-decoration: none;
+}
+
+.badge {
+	display: inline-block;
+	padding: 2px 9px;
+	border-radius: 999px;
+	font-size: 0.75rem;
+	font-weight: 500;
+	line-height: 1.5;
+	white-space: nowrap;
+}
+.badge.green {
+	background: var(--ok-bg);
+	color: var(--ok);
+}
+.badge.blue {
+	background: var(--info-bg);
+	color: var(--info);
+}
+.badge.purple {
+	background: var(--merged-bg);
+	color: var(--merged);
+}
+.badge.red {
+	background: var(--bad-bg);
+	color: var(--bad);
+}
+.badge.amber {
+	background: var(--warn-bg);
+	color: var(--warn);
+}
+.badge.gray {
+	background: var(--bg3);
+	color: var(--muted);
+}
+
+.mini-btn {
+	background: var(--surface);
+	border: 1px solid var(--border);
+	padding: 6px 12px;
+	border-radius: 8px;
+	font-size: 0.82rem;
+	font-weight: 500;
+	color: var(--text);
+	cursor: pointer;
+	white-space: nowrap;
+	transition:
+		background 0.12s,
+		border-color 0.12s;
+}
+.mini-btn:hover {
+	background: var(--bg3);
+	border-color: var(--border-strong);
+}
+
+.err {
+	margin: 10px 0;
+	border: 1px solid var(--border);
+	background: var(--bg2);
+	color: var(--bad);
+	border-radius: 10px;
+	padding: 12px 14px;
+	font-size: 0.9rem;
+}
+
+/* ── Splash (El Tablero de Trabajo) ──────────────────────────────────────
+ * Hide the overlay before first paint when it has already played this session
+ * (data-splash-seen, set by the inline script in app.html) or when the user
+ * prefers reduced motion. The component also removes it from the DOM in those
+ * cases; these rules just prevent any flash. */
+html[data-splash-seen] #mm-splash {
+	display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+	#mm-splash {
+		display: none;
+	}
+}

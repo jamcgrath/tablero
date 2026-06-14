@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="text-scale" content="scale" />
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+		<link
+			href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&family=Rye&display=swap"
+			rel="stylesheet"
+		/>
+		<script>
+			try {
+				if (localStorage.getItem('theme') === 'dark')
+					document.documentElement.setAttribute('data-theme', 'dark');
+				// Splash plays once per session — if already shown, mark it so the overlay is hidden
+				// before first paint (no flash). See #mm-splash rules in app.css + Splash.svelte.
+				if (sessionStorage.getItem('mm-splash-shown') === '1')
+					document.documentElement.setAttribute('data-splash-seen', '');
+			} catch (e) {}
+		</script>
+		%sveltekit.head%
+	</head>
+	<body data-sveltekit-preload-data="hover">
+		<div style="display: contents">%sveltekit.body%</div>
+	</body>
+</html>
