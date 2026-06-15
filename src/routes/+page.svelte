@@ -18,6 +18,12 @@
 	let prFilter = $state<'all' | 'open' | 'merged' | 'closed' | 'draft'>('open');
 	let reviewFilter = $state<'all' | 'approved' | 'changes' | 'review'>('all');
 	let jiraFilter = $state<string>('all'); // 'all' or an exact status name
+	// Repo filter is shared across the four repo-bearing tabs (PRs / reviews / assigned / local), the
+	// same way `q` is — picking a repo filters "the view." 'all' or an exact "owner/name".
+	let repoFilter = $state<string>('all');
+	// Background polling: re-fetch every POLL_MS while enabled. Default ON, persisted like the theme.
+	let autoRefresh = $state(true);
+	const POLL_MS = 5 * 60 * 1000; // 5 min — single knob for the poll interval
 	let q = $state('');
 	let theme = $state<'light' | 'dark'>('light');
 	const openedKeys = new SvelteSet<string>();
@@ -30,6 +36,21 @@
 	const branchesList = $derived(data.branches.ok ? data.branches.data : []);
 	const jiraList = $derived(data.jira.ok ? data.jira.data : []);
 	const ticketByKey = $derived(new Map(jiraList.map((t) => [t.key, t] as const)));
+
+	// Repos present across all repo-bearing tabs, deduped + sorted by display name. A branch's repo
+	// identity is its GitHub remote when it has one, else the local folder name. Labels collapse the
+	// owner via repoName(); acceptable for a single-user tool. Shared by every repo-filter dropdown.
+	const repoOptions = $derived.by(() => {
+		const set = new Set<string>();
+		for (const p of prsList) set.add(p.repo);
+		for (const r of reviewsList) set.add(r.repo);
+		for (const r of assignedList) set.add(r.repo);
+		for (const b of branchesList) set.add(b.remote || b.name);
+		return [...set]
+			.filter(Boolean)
+			.sort((a, b) => repoName(a).localeCompare(repoName(b)) || a.localeCompare(b));
+	});
+	const matchesRepo = (repo: string) => repoFilter === 'all' || repo === repoFilter;
 
 	const openCount = $derived(prsList.filter((p) => p.state === 'OPEN' && !p.isDraft).length);
 	const draftCount = $derived(prsList.filter((p) => p.isDraft).length);
@@ -57,17 +78,18 @@
 
 	// Free-text search filters whichever tab is showing (title / repo / key / author).
 	const ql = $derived(q.trim().toLowerCase());
+	// Each list ANDs the shared repo filter with the free-text search; both narrow the same view.
 	const prsShown = $derived(
-		ql ? visiblePrs.filter((p) => `${p.title} ${p.repo} ${p.ticketKey ?? ''} ${p.state}`.toLowerCase().includes(ql)) : visiblePrs
+		visiblePrs.filter((p) => matchesRepo(p.repo) && (!ql || `${p.title} ${p.repo} ${p.ticketKey ?? ''} ${p.state}`.toLowerCase().includes(ql)))
 	);
 	const reviewsShown = $derived(
-		ql ? reviewsList.filter((r) => `${r.title} ${r.repo} ${r.author}`.toLowerCase().includes(ql)) : reviewsList
+		reviewsList.filter((r) => matchesRepo(r.repo) && (!ql || `${r.title} ${r.repo} ${r.author}`.toLowerCase().includes(ql)))
 	);
 	const assignedShown = $derived(
-		ql ? assignedList.filter((r) => `${r.title} ${r.repo} ${r.author}`.toLowerCase().includes(ql)) : assignedList
+		assignedList.filter((r) => matchesRepo(r.repo) && (!ql || `${r.title} ${r.repo} ${r.author}`.toLowerCase().includes(ql)))
 	);
 	const branchesShown = $derived(
-		ql ? branchesList.filter((b) => `${b.name} ${b.branch} ${b.remote}`.toLowerCase().includes(ql)) : branchesList
+		branchesList.filter((b) => matchesRepo(b.remote || b.name) && (!ql || `${b.name} ${b.branch} ${b.remote}`.toLowerCase().includes(ql)))
 	);
 	// Distinct ticket statuses present, in workflow order, each with its count + category tone.
 	const STATUS_ORDER = ['Backlog', 'To Do', 'Selected for Development', 'Refining', 'Blocked', 'In Progress', 'In Review', 'Code Review', 'In Test', 'QA'];
@@ -117,6 +139,12 @@
 	// ── Actions ───────────────────────────────────────────────────────────────
 	onMount(() => {
 		theme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+		// Reconcile auto-refresh from a prior session — absent key means ON (the default).
+		try {
+			autoRefresh = localStorage.getItem('autoRefresh') !== 'off';
+		} catch {
+			/* localStorage unavailable — keep the default */
+		}
 	});
 	function toggleTheme() {
 		theme = theme === 'dark' ? 'light' : 'dark';
@@ -125,6 +153,44 @@
 			localStorage.setItem('theme', theme);
 		} catch {
 			/* localStorage unavailable — non-persistent toggle is fine */
+		}
+	}
+	function toggleAutoRefresh() {
+		autoRefresh = !autoRefresh;
+		try {
+			localStorage.setItem('autoRefresh', autoRefresh ? 'on' : 'off');
+		} catch {
+			/* localStorage unavailable — non-persistent toggle is fine */
+		}
+	}
+
+	// While enabled, poll on the interval but skip when the tab is hidden (no pointless background
+	// calls); on returning to a long-hidden tab, catch up once if the data is at least a poll old.
+	// Only `autoRefresh` is read synchronously here, so the interval is rebuilt solely when it flips.
+	$effect(() => {
+		if (!autoRefresh) return;
+		const tick = () => {
+			if (!document.hidden && !refreshing) refresh({ silent: true });
+		};
+		const id = setInterval(tick, POLL_MS);
+		const onVisible = () => {
+			if (document.hidden || refreshing) return;
+			if (Date.now() - new Date(data.lastUpdated).getTime() >= POLL_MS) refresh({ silent: true });
+		};
+		document.addEventListener('visibilitychange', onVisible);
+		return () => {
+			clearInterval(id);
+			document.removeEventListener('visibilitychange', onVisible);
+		};
+	});
+
+	async function copyBranch(branch: string | null) {
+		if (!branch) return;
+		try {
+			await navigator.clipboard.writeText(branch);
+			statusMessage = `Copied branch ${branch}`;
+		} catch {
+			statusMessage = 'Could not copy to clipboard.';
 		}
 	}
 
@@ -139,16 +205,21 @@
 			case '3': activeTab = 'assigned'; break;
 			case '4': activeTab = 'local'; break;
 			case '5': activeTab = 'jira'; break;
+			case 't': document.querySelector<HTMLFormElement>('.todo-form')?.requestSubmit(); break;
+			case 'a': toggleAutoRefresh(); break;
 			case 'r': refresh(); break;
 		}
 	}
 
-	async function refresh() {
+	// `silent` polls (auto-refresh) skip the "Refreshing…" flash; the header's "Updated <time>" still
+	// advances on its own once the load completes. The guard prevents a poll stacking on a manual one.
+	async function refresh({ silent = false }: { silent?: boolean } = {}) {
+		if (refreshing) return;
 		refreshing = true;
-		statusMessage = 'Refreshing…';
+		if (!silent) statusMessage = 'Refreshing…';
 		try {
 			await invalidateAll();
-			statusMessage = ''; // fall back to the refreshed "Updated <time>" in the header line
+			if (!silent) statusMessage = ''; // fall back to the refreshed "Updated <time>" in the header
 		} catch {
 			statusMessage = 'Refresh failed.';
 		} finally {
@@ -169,6 +240,17 @@
 				statusMessage = (result.data?.message as string) ?? 'Note action failed.';
 			} else {
 				statusMessage = 'Note action failed.';
+			}
+			await update({ invalidateAll: false });
+		};
+	};
+
+	const handleTodoSubmit = () => {
+		return async ({ result, update }: { result: any; update: (opts?: any) => Promise<void> }) => {
+			if (result.type === 'success') {
+				statusMessage = 'Opened your Todo list in Typora.';
+			} else {
+				statusMessage = (result.data?.message as string) ?? 'Could not open the Todo list.';
 			}
 			await update({ invalidateAll: false });
 		};
@@ -261,6 +343,17 @@
 	</button>
 {/snippet}
 
+{#snippet repoSelect()}
+	{#if repoOptions.length > 1}
+		<select class="select" bind:value={repoFilter} aria-label="Filter by repository">
+			<option value="all">All repositories</option>
+			{#each repoOptions as repo (repo)}
+				<option value={repo}>{repoName(repo)}</option>
+			{/each}
+		</select>
+	{/if}
+{/snippet}
+
 <main class="wrap">
 	<header class="head">
 		<div>
@@ -268,10 +361,10 @@
 			<p class="meta" role="status" aria-live="polite">{headerStatus}</p>
 		</div>
 		<div style="display:flex; gap:10px; align-items:center">
-			<button type="button" class="btn" onclick={toggleTheme} aria-label="Switch to {theme === 'dark' ? 'light' : 'dark'} mode">
-				{theme === 'dark' ? '☀ Light' : '🌙 Dark'}
-			</button>
-			<button type="button" class="btn" onclick={refresh} disabled={refreshing} aria-busy={refreshing}>
+			<form method="POST" action="?/openTodo" use:enhance={handleTodoSubmit} class="todo-form" style="display:contents">
+				<button type="submit" class="btn">Todo</button>
+			</form>
+			<button type="button" class="btn" onclick={() => refresh()} disabled={refreshing} aria-busy={refreshing}>
 				{refreshing ? 'Refreshing…' : 'Refresh'}
 			</button>
 		</div>
@@ -312,6 +405,7 @@
 					<option value="changes">Changes requested</option>
 					<option value="review">Review required</option>
 				</select>
+				{@render repoSelect()}
 				<span class="shown">{shownCount} of {totalCount}</span>
 			</div>
 
@@ -333,7 +427,7 @@
 					{#if !data.prs.ok}
 						<tr><td colspan="9" class="err-cell">⚠ {data.prs.error}</td></tr>
 					{:else if prsShown.length === 0}
-						<tr><td colspan="9" class="cell-muted" style="text-align:center">{ql ? `No PRs match “${q}”.` : prFilter === 'all' && reviewFilter === 'all' ? 'No PRs.' : 'No PRs match the current filters.'}</td></tr>
+						<tr><td colspan="9" class="cell-muted" style="text-align:center">{ql ? `No PRs match “${q}”.` : prFilter === 'all' && reviewFilter === 'all' && repoFilter === 'all' ? 'No PRs.' : 'No PRs match the current filters.'}</td></tr>
 					{:else}
 						{#each prsShown as pr (pr.url)}
 							{@const linked = pr.ticketKey ? ticketByKey.get(pr.ticketKey) : undefined}
@@ -342,7 +436,12 @@
 							{@const ci = ciInfo(pr.ciState)}
 							<tr>
 								<td class="repo" title={pr.repo}>{repoName(pr.repo)}</td>
-								<td><a href={pr.url} target="_blank" rel="noopener">{pr.title}</a></td>
+								<td>
+									<a href={pr.url} target="_blank" rel="noopener">{pr.title}</a>
+									{#if pr.branch}
+										<button type="button" class="branch-copy" title="Copy branch name" onclick={() => copyBranch(pr.branch)}>{pr.branch}</button>
+									{/if}
+								</td>
 								<td>
 									{#if pr.ticketKey}
 										{#if linked}
@@ -376,6 +475,7 @@
 		<section id="panel-reviews" class="sec" aria-label="Awaiting your review">
 			<div class="toolbar">
 				<input type="search" class="search" placeholder="Search title, repo, or author…" bind:value={q} aria-label="Search review requests" />
+				{@render repoSelect()}
 				<span class="shown">{shownCount} of {totalCount}</span>
 			</div>
 			<table class="tbl" aria-label="Pull requests awaiting your review">
@@ -384,7 +484,7 @@
 					{#if !data.reviews.ok}
 						<tr><td colspan="4" class="err-cell">⚠ {data.reviews.error}</td></tr>
 					{:else if reviewsShown.length === 0}
-						<tr><td colspan="4" class={ql ? 'cell-muted' : 'clear'} style="text-align:center">{ql ? `No matches for “${q}”.` : '✓ No PRs are waiting on your review.'}</td></tr>
+						<tr><td colspan="4" class={ql || repoFilter !== 'all' ? 'cell-muted' : 'clear'} style="text-align:center">{ql ? `No matches for “${q}”.` : repoFilter !== 'all' ? `No review requests in ${repoName(repoFilter)}.` : '✓ No PRs are waiting on your review.'}</td></tr>
 					{:else}
 						{#each reviewsShown as r (r.url)}
 							<tr>
@@ -407,6 +507,7 @@
 		<section id="panel-assigned" class="sec" aria-label="PRs assigned to me">
 			<div class="toolbar">
 				<input type="search" class="search" placeholder="Search title, repo, or author…" bind:value={q} aria-label="Search assigned PRs" />
+				{@render repoSelect()}
 				<span class="shown">{shownCount} of {totalCount}</span>
 			</div>
 			<table class="tbl" aria-label="Open PRs assigned to me">
@@ -415,7 +516,7 @@
 					{#if !data.assigned.ok}
 						<tr><td colspan="4" class="err-cell">⚠ {data.assigned.error}</td></tr>
 					{:else if assignedShown.length === 0}
-						<tr><td colspan="4" class={ql ? 'cell-muted' : 'clear'} style="text-align:center">{ql ? `No matches for “${q}”.` : '✓ No PRs assigned to you.'}</td></tr>
+						<tr><td colspan="4" class={ql || repoFilter !== 'all' ? 'cell-muted' : 'clear'} style="text-align:center">{ql ? `No matches for “${q}”.` : repoFilter !== 'all' ? `No assigned PRs in ${repoName(repoFilter)}.` : '✓ No PRs assigned to you.'}</td></tr>
 					{:else}
 						{#each assignedShown as r (r.url)}
 							<tr>
@@ -438,6 +539,7 @@
 		<section id="panel-local" class="sec" aria-label="Local work">
 			<div class="toolbar">
 				<input type="search" class="search" placeholder="Search repo or branch…" bind:value={q} aria-label="Search local repos" />
+				{@render repoSelect()}
 				<span class="shown">{shownCount} of {totalCount}</span>
 			</div>
 			<table class="tbl" aria-label="Local repos with uncommitted or unpushed work">
@@ -446,7 +548,7 @@
 					{#if !data.branches.ok}
 						<tr><td colspan="4" class="err-cell">⚠ {data.branches.error}</td></tr>
 					{:else if branchesShown.length === 0}
-						<tr><td colspan="4" class={ql ? 'cell-muted' : 'clear'} style="text-align:center">{ql ? `No matches for “${q}”.` : '✓ All repos clean and pushed.'}</td></tr>
+						<tr><td colspan="4" class={ql || repoFilter !== 'all' ? 'cell-muted' : 'clear'} style="text-align:center">{ql ? `No matches for “${q}”.` : repoFilter !== 'all' ? `No local work in ${repoName(repoFilter)}.` : '✓ All repos clean and pushed.'}</td></tr>
 					{:else}
 						{#each branchesShown as repo (repo.path)}
 							{@const pr = repo.remote ? prsList.find((p) => p.repo === repo.remote && p.branch === repo.branch) : undefined}
@@ -491,7 +593,7 @@
 			</div>
 
 			<table class="tbl" aria-label="Your not-done Jira tickets">
-				<thead><tr><th scope="col">Status</th><th scope="col">Key</th><th scope="col">Summary</th><th scope="col">Updated</th><th scope="col">Notes</th></tr></thead>
+				<thead><tr><th scope="col">Status</th><th scope="col">Key</th><th scope="col">Title</th><th scope="col">Updated</th><th scope="col">Notes</th></tr></thead>
 				<tbody>
 					{#if !data.jira.ok}
 						<tr><td colspan="5" class="err-cell">⚠ {data.jira.error}</td></tr>
@@ -502,7 +604,7 @@
 							<tr>
 								<td>{@render badge(ticket.statusName, statusTone(ticket.statusCategory))}</td>
 								<td><a href={ticket.url} class="tkt" target="_blank" rel="noopener">{ticket.key}</a></td>
-								<td class="cell-title">{ticket.summary}</td>
+								<td class="cell-title"><a href={ticket.url} target="_blank" rel="noopener">{ticket.summary}</a></td>
 								<td class="cell-muted">{fmtDate(ticket.updated)}</td>
 								<td>
 									<form method="POST" action="?/openNotes" use:enhance={handleNoteSubmit}>
@@ -520,7 +622,24 @@
 		</section>
 	{/if}
 
-	<p class="meta" style="margin-top:28px">
-		Shortcuts: <kbd>/</kbd> search · <kbd>1</kbd>–<kbd>5</kbd> tabs · <kbd>r</kbd> refresh
+	<p class="meta" style="margin-top:28px; display:flex; align-items:center; gap:10px">
+		<button type="button" onclick={toggleTheme} aria-label="Switch to {theme === 'dark' ? 'light' : 'dark'} mode"
+			style="display:inline-flex; align-items:center; border:1px solid var(--border-strong); border-radius:6px; background:transparent; color:inherit; padding:4px 8px; cursor:pointer">
+			{#if theme === 'dark'}
+				<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+				</svg>
+			{:else}
+				<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+				</svg>
+			{/if}
+		</button>
+		<button type="button" onclick={toggleAutoRefresh} aria-pressed={autoRefresh} title="Auto-refresh every 5 minutes"
+			style="display:inline-flex; align-items:center; border:1px solid var(--border-strong); border-radius:6px; background:transparent; color:inherit; padding:4px 8px; cursor:pointer; opacity:{autoRefresh ? 1 : 0.55}">
+			Auto-refresh: {autoRefresh ? 'on' : 'off'}
+		</button>
+		<span aria-hidden="true">|</span>
+		<span>Shortcuts: <kbd>/</kbd> search · <kbd>1</kbd>–<kbd>5</kbd> tabs · <kbd>t</kbd> todo · <kbd>a</kbd> auto · <kbd>r</kbd> refresh</span>
 	</p>
 </main>

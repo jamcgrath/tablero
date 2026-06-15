@@ -371,6 +371,27 @@ a.tkt:hover {
 	text-decoration: none;
 }
 
+/* Branch name under a PR title — bare button; click copies the name for a local checkout. */
+.branch-copy {
+	display: block;
+	max-width: 100%;
+	margin-top: 3px;
+	padding: 0;
+	border: 0;
+	background: none;
+	text-align: left;
+	font: 500 0.72rem 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+	color: var(--muted);
+	cursor: pointer;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.branch-copy:hover {
+	color: var(--text);
+	text-decoration: underline;
+}
+
 .badge {
 	display: inline-block;
 	padding: 2px 9px;

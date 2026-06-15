@@ -3,7 +3,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { getMyPrs, getReviewRequests, getAssignedPrs } from '$lib/server/github';
 import { getJiraTickets, getTicketDetail } from '$lib/server/jira';
 import { getLocalBranches } from '$lib/server/git';
-import { ensureNote, openNotesFolder, TICKET_KEY_RE } from '$lib/server/notes';
+import { ensureNote, openNotesFolder, openTodoFile, TICKET_KEY_RE } from '$lib/server/notes';
 import { JIRA_SITE } from '$lib/server/config';
 
 type Section<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -61,6 +61,16 @@ export const actions: Actions = {
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err);
 			return fail(500, { ok: false, key, message });
+		}
+	},
+
+	openTodo: async () => {
+		try {
+			await openTodoFile();
+			return { ok: true };
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err);
+			return fail(500, { ok: false, message });
 		}
 	}
 };

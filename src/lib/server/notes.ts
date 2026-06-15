@@ -101,33 +101,53 @@ export async function ensureNote(
 }
 
 /**
- * Open the ticket's directory in a notes editor / file manager, cross-platform:
- *   • NOTES_OPEN_CMD set → `<cmd> <dir>` on any OS (e.g. `code`, `typora`).
+ * Open a file or directory in a notes editor / file manager, cross-platform:
+ *   • NOTES_OPEN_CMD set → `<cmd> <target>` on any OS (e.g. `code`, `typora`).
  *   • macOS → `open -a NOTES_EDITOR`, falling back to the default app / Finder.
  *   • Windows → Explorer; Linux/other → xdg-open (default file manager).
  * So it still works when shared with a teammate on Windows/Linux or without Typora.
  */
-export async function openNotesFolder(key: string): Promise<void> {
-	if (!TICKET_KEY_RE.test(key)) {
-		throw new Error(`Refusing to open suspicious ticket key: ${JSON.stringify(key)}`);
-	}
-	const dir = ticketDir(key);
-
+async function openPath(target: string): Promise<void> {
 	if (NOTES_OPEN_CMD) {
-		await execFileP(NOTES_OPEN_CMD, [dir]);
+		await execFileP(NOTES_OPEN_CMD, [target]);
 		return;
 	}
 	if (process.platform === 'darwin') {
 		try {
-			await execFileP('open', ['-a', NOTES_EDITOR, dir]);
+			await execFileP('open', ['-a', NOTES_EDITOR, target]);
 		} catch {
-			await execFileP('open', [dir]); // editor not found → default app / Finder
+			await execFileP('open', [target]); // editor not found → default app / Finder
 		}
 		return;
 	}
 	if (process.platform === 'win32') {
-		await execFileP('cmd', ['/c', 'start', '', dir]); // open the folder in Explorer
+		await execFileP('cmd', ['/c', 'start', '', target]); // open in Explorer / default app
 		return;
 	}
-	await execFileP('xdg-open', [dir]); // Linux / other → default file manager
+	await execFileP('xdg-open', [target]); // Linux / other → default handler
+}
+
+/** Open the ticket's notes directory in the configured editor / file manager. */
+export async function openNotesFolder(key: string): Promise<void> {
+	if (!TICKET_KEY_RE.test(key)) {
+		throw new Error(`Refusing to open suspicious ticket key: ${JSON.stringify(key)}`);
+	}
+	await openPath(ticketDir(key));
+}
+
+/** A single freeform scratch list at the notes root — deliberately not a per-ticket note. */
+export const TODO_PATH = path.join(NOTES_BASE, 'Todo.md');
+
+/**
+ * Open the root Todo.md, creating it (and the notes base dir) with a minimal scaffold on first
+ * use so the editor opens a real, saved file rather than an empty unsaved buffer. Never overwrites.
+ */
+export async function openTodoFile(): Promise<void> {
+	await fsp.mkdir(NOTES_BASE, { recursive: true });
+	try {
+		await fsp.writeFile(TODO_PATH, '# Todo\n\n- \n', { flag: 'wx' }); // wx → don't clobber an existing list
+	} catch (err) {
+		if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+	}
+	await openPath(TODO_PATH);
 }
