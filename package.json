@@ -1,7 +1,17 @@
 {
 	"name": "tablero",
-	"private": true,
 	"version": "0.0.1",
+	"description": "A local, single-user dashboard for what needs you right now — your in-flight PRs, pull requests awaiting your review, PRs assigned to you, local branches with uncommitted or unpushed work, and open Jira tickets, with one-click per-ticket notes.",
+	"keywords": ["dashboard", "github", "jira", "pull-requests", "code-review", "sveltekit", "developer-tools"],
+	"homepage": "https://github.com/jamcgrath/tablero#readme",
+	"bugs": "https://github.com/jamcgrath/tablero/issues",
+	"license": "MIT",
+	"author": "James McGrath (https://github.com/jamcgrath)",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/jamcgrath/tablero.git"
+	},
+	"private": true,
 	"type": "module",
 	"scripts": {
 		"dev": "vite dev",
