@@ -234,8 +234,8 @@
 				const created = result.data?.created as boolean;
 				openedKeys.add(key);
 				statusMessage = created
-					? `Created note for ${key} and opened it in Typora.`
-					: `Opened notes for ${key} in Typora.`;
+					? `Created note for ${key} and opened it.`
+					: `Opened notes for ${key}.`;
 			} else if (result.type === 'failure') {
 				statusMessage = (result.data?.message as string) ?? 'Note action failed.';
 			} else {
@@ -248,7 +248,7 @@
 	const handleTodoSubmit = () => {
 		return async ({ result, update }: { result: any; update: (opts?: any) => Promise<void> }) => {
 			if (result.type === 'success') {
-				statusMessage = 'Opened your Todo list in Typora.';
+				statusMessage = 'Opened your Todo list.';
 			} else {
 				statusMessage = (result.data?.message as string) ?? 'Could not open the Todo list.';
 			}

@@ -59,8 +59,11 @@ const APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../
 export const TEMPLATE_PATH =
 	env.NOTE_TEMPLATE_PATH ?? path.join(APP_ROOT, 'templates', 'note-template.md');
 
-/** macOS app to open a ticket's notes folder in. Falls back to the default app if it's missing. */
-export const NOTES_EDITOR = env.NOTES_EDITOR ?? 'Typora';
+/**
+ * macOS app to open a ticket's notes folder in (used via `open -a`). Blank by default → opens in
+ * the OS default app / Finder. Set an app name (e.g. `Typora`, `Visual Studio Code`) to override.
+ */
+export const NOTES_EDITOR = env.NOTES_EDITOR ?? '';
 
 /**
  * Cross-platform override: explicit command to open a notes folder — runs `<cmd> <dir>` on any OS.

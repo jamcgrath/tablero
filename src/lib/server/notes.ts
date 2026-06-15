@@ -105,7 +105,7 @@ export async function ensureNote(
  *   • NOTES_OPEN_CMD set → `<cmd> <target>` on any OS (e.g. `code`, `typora`).
  *   • macOS → `open -a NOTES_EDITOR`, falling back to the default app / Finder.
  *   • Windows → Explorer; Linux/other → xdg-open (default file manager).
- * So it still works when shared with a teammate on Windows/Linux or without Typora.
+ * So it still works when shared with a teammate on Windows/Linux or without a dedicated editor.
  */
 async function openPath(target: string): Promise<void> {
 	if (NOTES_OPEN_CMD) {
