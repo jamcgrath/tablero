@@ -6,6 +6,8 @@ export type JiraTicket = {
 	summary: string;
 	statusName: string;
 	statusCategory: string;
+	projectKey: string;
+	projectName: string;
 	updated: string;
 	url: string;
 	hasNotes: boolean;
@@ -17,6 +19,7 @@ type JiraIssue = {
 		summary?: string;
 		updated?: string;
 		status?: { name?: string; statusCategory?: { key?: string } };
+		project?: { key?: string; name?: string };
 	};
 };
 
@@ -26,7 +29,7 @@ type JiraSearchResponse = {
 };
 
 const JQL = 'assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC';
-const FIELDS = ['summary', 'status', 'updated'];
+const FIELDS = ['summary', 'status', 'updated', 'project'];
 
 function assertJiraConfig(): void {
 	if (!JIRA_API_TOKEN) throw new Error('JIRA_API_TOKEN is not set — add it to dashboard/.env.');
@@ -75,6 +78,8 @@ export async function getJiraTickets(): Promise<JiraTicket[]> {
 			summary: it.fields?.summary ?? '',
 			statusName: it.fields?.status?.name ?? '',
 			statusCategory: it.fields?.status?.statusCategory?.key ?? '',
+			projectKey: it.fields?.project?.key ?? '',
+			projectName: it.fields?.project?.name ?? '',
 			updated: it.fields?.updated ?? '',
 			url: `${browseBase}/${it.key}`,
 			hasNotes: folderHasNotes(it.key)

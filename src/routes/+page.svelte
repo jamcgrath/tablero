@@ -18,6 +18,7 @@
 	let prFilter = $state<'all' | 'open' | 'merged' | 'closed' | 'draft'>('open');
 	let reviewFilter = $state<'all' | 'approved' | 'changes' | 'review'>('all');
 	let jiraFilter = $state<string>('all'); // 'all' or an exact status name
+	let jiraProjectFilter = $state<string>('all'); // 'all' or an exact project key
 	// Repo filter is shared across the four repo-bearing tabs (PRs / reviews / assigned / local), the
 	// same way `q` is — picking a repo filters "the view." 'all' or an exact "owner/name".
 	let repoFilter = $state<string>('all');
@@ -91,12 +92,27 @@
 	const branchesShown = $derived(
 		branchesList.filter((b) => matchesRepo(b.remote || b.name) && (!ql || `${b.name} ${b.branch} ${b.remote}`.toLowerCase().includes(ql)))
 	);
-	// Distinct ticket statuses present, in workflow order, each with its count + category tone.
+	// Projects present across the not-Done tickets, deduped by key (name for display), sorted by name.
+	// Built from the full list so the dropdown is stable; like the repo filter it only renders once
+	// there's more than one project to choose.
+	const jiraProjects = $derived.by(() => {
+		const byKey = new Map<string, string>();
+		for (const t of jiraList) if (t.projectKey) byKey.set(t.projectKey, t.projectName || t.projectKey);
+		return [...byKey.entries()]
+			.map(([key, name]) => ({ key, name }))
+			.sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
+	});
+	// The project dropdown is the outermost narrowing: the status stats, their counts, and every
+	// downstream filter all describe this project-scoped slice (or the whole list when 'all').
+	const jiraByProject = $derived(
+		jiraProjectFilter === 'all' ? jiraList : jiraList.filter((t) => t.projectKey === jiraProjectFilter)
+	);
+	// Distinct statuses present in the project slice, in workflow order, each with its count + tone.
 	const STATUS_ORDER = ['Backlog', 'To Do', 'Selected for Development', 'Refining', 'Blocked', 'In Progress', 'In Review', 'Code Review', 'In Test', 'QA'];
 	const jiraStatuses = $derived.by(() => {
 		const counts = new Map<string, number>();
 		const cats = new Map<string, string>();
-		for (const t of jiraList) {
+		for (const t of jiraByProject) {
 			counts.set(t.statusName, (counts.get(t.statusName) ?? 0) + 1);
 			cats.set(t.statusName, t.statusCategory);
 		}
@@ -108,9 +124,19 @@
 			.map(([name, count]) => ({ name, count, tone: cats.get(name) === 'indeterminate' ? 'blue' : 'gray' }))
 			.sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name));
 	});
-	const jiraByStatus = $derived(jiraFilter === 'all' ? jiraList : jiraList.filter((t) => t.statusName === jiraFilter));
+	// Switching projects can strip the active status from the stats row — reset to 'all' so the view
+	// never gets stuck on a status the chosen project has none of (which would show an empty table).
+	$effect(() => {
+		if (jiraFilter !== 'all' && !jiraByProject.some((t) => t.statusName === jiraFilter)) jiraFilter = 'all';
+	});
+	// Status stat narrows the project slice; free-text search then narrows that.
+	const jiraFiltered = $derived(
+		jiraFilter === 'all' ? jiraByProject : jiraByProject.filter((t) => t.statusName === jiraFilter)
+	);
 	const jiraShown = $derived(
-		ql ? jiraByStatus.filter((t) => `${t.key} ${t.summary} ${t.statusName}`.toLowerCase().includes(ql)) : jiraByStatus
+		ql
+			? jiraFiltered.filter((t) => `${t.key} ${t.summary} ${t.statusName} ${t.projectName}`.toLowerCase().includes(ql))
+			: jiraFiltered
 	);
 
 	const shownCount = $derived(
@@ -581,7 +607,7 @@
 	{#if activeTab === 'jira'}
 		<section id="panel-jira" class="sec" aria-label="Jira">
 			<div class="stats" role="group" aria-label="Filter tickets by status">
-				{@render jiraStat(jiraList.length, 'All', 'default', 'all')}
+				{@render jiraStat(jiraByProject.length, 'All', 'default', 'all')}
 				{#each jiraStatuses as s (s.name)}
 					{@render jiraStat(s.count, s.name, s.tone, s.name)}
 				{/each}
@@ -589,21 +615,30 @@
 
 			<div class="toolbar">
 				<input type="search" class="search" placeholder="Search key, summary, or status…" bind:value={q} aria-label="Search tickets" />
+				{#if jiraProjects.length > 1}
+					<select class="select" bind:value={jiraProjectFilter} aria-label="Filter by project">
+						<option value="all">All projects</option>
+						{#each jiraProjects as p (p.key)}
+							<option value={p.key}>{p.name}</option>
+						{/each}
+					</select>
+				{/if}
 				<span class="shown">{shownCount} of {totalCount}</span>
 			</div>
 
 			<table class="tbl" aria-label="Your not-done Jira tickets">
-				<thead><tr><th scope="col">Status</th><th scope="col">Key</th><th scope="col">Title</th><th scope="col">Updated</th><th scope="col">Notes</th></tr></thead>
+				<thead><tr><th scope="col">Status</th><th scope="col">Key</th><th scope="col">Project</th><th scope="col">Title</th><th scope="col">Updated</th><th scope="col">Notes</th></tr></thead>
 				<tbody>
 					{#if !data.jira.ok}
-						<tr><td colspan="5" class="err-cell">⚠ {data.jira.error}</td></tr>
+						<tr><td colspan="6" class="err-cell">⚠ {data.jira.error}</td></tr>
 					{:else if jiraShown.length === 0}
-						<tr><td colspan="5" class={ql || jiraList.length ? 'cell-muted' : 'clear'} style="text-align:center">{ql ? `No matches for “${q}”.` : jiraList.length ? 'No tickets in this view.' : '✓ No open tickets assigned to you.'}</td></tr>
+						<tr><td colspan="6" class={ql || jiraList.length ? 'cell-muted' : 'clear'} style="text-align:center">{ql ? `No matches for “${q}”.` : jiraList.length ? 'No tickets in this view.' : '✓ No open tickets assigned to you.'}</td></tr>
 					{:else}
 						{#each jiraShown as ticket (ticket.key)}
 							<tr>
 								<td>{@render badge(ticket.statusName, statusTone(ticket.statusCategory))}</td>
 								<td><a href={ticket.url} class="tkt" target="_blank" rel="noopener">{ticket.key}</a></td>
+								<td class="cell-muted" title={ticket.projectKey}>{ticket.projectName || ticket.projectKey || '—'}</td>
 								<td class="cell-title"><a href={ticket.url} target="_blank" rel="noopener">{ticket.summary}</a></td>
 								<td class="cell-muted">{fmtDate(ticket.updated)}</td>
 								<td>
